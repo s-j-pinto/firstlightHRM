@@ -290,3 +290,17 @@ export async function initiateOnboardingForms(interviewId: string) {
     return { error: `Failed: ${error.message}` };
   }
 }
+
+export async function saveAi360Summary(interviewId: string, summary: string) {
+    if (!interviewId || !summary) return { error: 'Missing interview ID or summary content.' };
+    try {
+        await serverDb.collection('interviews').doc(interviewId).update({
+            ai360Summary: summary,
+            lastUpdatedAt: Timestamp.now()
+        });
+        return { success: true };
+    } catch (e: any) {
+        console.error("Error saving AI 360 Summary:", e);
+        return { error: `Failed to save summary: ${e.message}` };
+    }
+}

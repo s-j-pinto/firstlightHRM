@@ -645,6 +645,7 @@ export const interviewSchema = z.object({
   candidateRating: z.string().trim().optional(),
   phoneScreenPassed: z.enum(["Yes", "No", "N/A"]),
   aiGeneratedInsight: z.string().trim().optional(),
+  ai360Summary: z.string().trim().optional(),
   googleMeetLink: z.string().trim().optional(),
   googleEventId: z.string().trim().optional(),
   createdAt: z.any().optional(),

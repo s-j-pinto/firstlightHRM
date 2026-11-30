@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useTransition, useEffect, useCallback, useMemo } from 'react';
@@ -8,7 +9,7 @@ import { collection, getDocs, setDoc, doc, updateDoc, Timestamp, query, where, l
 import { useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
 import type { CaregiverProfile, Interview, CaregiverEmployee, InterviewQuestionsFormData, OnboardingSignatures } from '@/lib/types';
 import { caregiverEmployeeSchema, requiredDateString, interviewQuestionsSchema, interviewTransportationSchema } from '@/lib/types';
-import { saveInterviewAndSchedule, rejectCandidate, initiateOnboardingForms } from '@/lib/interviews.actions';
+import { saveInterviewAndSchedule, rejectCandidate, initiateOnboardingForms, saveAi360Summary } from '@/lib/interviews.actions';
 import { getAiInterviewInsights, getAi360Summary } from '@/lib/ai.actions';
 import { triggerTeletrackImport } from '@/lib/github.actions';
 import { searchCandidatesAction } from '@/lib/caregiver.actions';
@@ -450,6 +451,7 @@ export default function ManageInterviewsClient() {
                 }
             }
             if(interviewData.aiGeneratedInsight) setAiInsight(interviewData.aiGeneratedInsight);
+            if(interviewData.ai360Summary) setAi360Summary(interviewData.ai360Summary);
             
             // Populate hiring form with required IDs
             hiringForm.setValue('caregiverProfileId', caregiver.id);
@@ -694,7 +696,7 @@ export default function ManageInterviewsClient() {
   };
 
   const handleGenerate360Summary = () => {
-    if (!selectedCaregiver) return;
+    if (!selectedCaregiver || !existingInterview) return;
     
     start360Transition(async () => {
         const interviewData = existingInterview;
@@ -738,8 +740,12 @@ export default function ManageInterviewsClient() {
         if (result.error) {
             toast({ title: "AI Error", description: result.error, variant: "destructive" });
         } else {
-            setAi360Summary(result.summary || null);
-            toast({ title: "Success", description: "AI 360 Summary generated." });
+            const summary = result.summary || null;
+            setAi360Summary(summary);
+            if (summary) {
+                await saveAi360Summary(existingInterview.id, summary);
+            }
+            toast({ title: "Success", description: "AI 360 Summary generated and saved." });
         }
     });
   };
