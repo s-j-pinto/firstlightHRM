@@ -65,7 +65,7 @@ export async function GET(request: NextRequest) {
 
         // 4. Configuration
         const ccList = [
-            "hr_assist@firstlighthomecare.com",
+            "hr-rc@firstlighthomecare.com",
             "admin-rc@firstlighthomecare.com",
             "lpinto@firstlighthomecare.com"
         ];

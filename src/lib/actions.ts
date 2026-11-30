@@ -54,7 +54,7 @@ export async function submitCaregiverProfile(data: z.infer<typeof caregiverFormS
   // --- Send Internal Notification ---
   const ownerEmail = process.env.NEXT_PUBLIC_OWNER_EMAIL || 'lpinto@firstlighthomecare.com';
   const adminEmail = process.env.NEXT_PUBLIC_ADMIN_EMAIL || "care-rc@firstlighthomecare.com";
-  const hrAssistEmail = "hr_assist@firstlighthomecare.com";
+  const hrAssistEmail = "hr-rc@firstlighthomecare.com";
   const internalRecipients = [ownerEmail, adminEmail, hrAssistEmail].filter(Boolean) as string[];
 
   if (internalRecipients.length > 0) {

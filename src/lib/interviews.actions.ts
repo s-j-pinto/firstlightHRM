@@ -99,7 +99,7 @@ export async function saveInterviewAndSchedule(payload: SaveInterviewPayload): P
             end: { dateTime: endTime.toISOString(), timeZone: pacificTimeZone },
             attendees: [
                 { email: 'lpinto@firstlighthomecare.com' }, 
-                { email: 'hr_assist@firstlighthomecare.com' },
+                { email: 'hr-rc@firstlighthomecare.com' },
                 { email: caregiverProfile.email }
             ],
             reminders: { useDefault: false, overrides: [{ method: 'email', minutes: 24 * 60 }, { method: 'popup', minutes: 60 }] },
