@@ -9,7 +9,7 @@ import { useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase
 import type { CaregiverProfile, Interview, CaregiverEmployee, InterviewQuestionsFormData, OnboardingSignatures } from '@/lib/types';
 import { caregiverEmployeeSchema, requiredDateString, interviewQuestionsSchema, interviewTransportationSchema } from '@/lib/types';
 import { saveInterviewAndSchedule, rejectCandidate, initiateOnboardingForms } from '@/lib/interviews.actions';
-import { getAiInterviewInsights } from '@/lib/ai.actions';
+import { getAiInterviewInsights, getAi360Summary } from '@/lib/ai.actions';
 import { triggerTeletrackImport } from '@/lib/github.actions';
 import { searchCandidatesAction } from '@/lib/caregiver.actions';
 
@@ -203,6 +203,7 @@ export default function ManageInterviewsClient() {
   const [existingInterview, setExistingInterview] = useState<Interview | null>(null);
   const [existingEmployee, setExistingEmployee] = useState<CaregiverEmployee | null>(null);
   const [aiInsight, setAiInsight] = useState<string | null>(null);
+  const [ai360Summary, setAi360Summary] = useState<string | null>(null);
   const [authUrl, setAuthUrl] = useState<string | null>(null);
   const [isRejectDialogOpen, setIsRejectDialogOpen] = useState(false);
   const [isQuestionsOpen, setIsQuestionsOpen] = useState(false);
@@ -210,6 +211,7 @@ export default function ManageInterviewsClient() {
   const [isTransportationOpen, setIsTransportationOpen] = useState(false);
   
   const [isAiPending, startAiTransition] = useTransition();
+  const [is360Pending, start360Transition] = useTransition();
   const [isSearching, startSearchTransition] = useTransition();
   const [isSubmitting, startSubmitTransition] = useTransition();
   const [isOrientationSubmitting, startOrientationSubmitTransition] = useTransition();
@@ -462,6 +464,7 @@ export default function ManageInterviewsClient() {
             setExistingInterview(null);
             setExistingEmployee(null);
             setAiInsight(null);
+            setAi360Summary(null);
             phoneScreenForm.reset({ interviewNotes: '', phoneScreenPassed: 'Yes' });
             assessmentForm.reset({ candidateRating: 'C', finalInterviewNotes: '' });
             interviewQuestionsForm.reset({
@@ -525,6 +528,7 @@ export default function ManageInterviewsClient() {
     setExistingInterview(null);
     setExistingEmployee(null);
     setAiInsight(null);
+    setAi360Summary(null);
     phoneScreenForm.reset({ interviewNotes: '', phoneScreenPassed: 'Yes' });
     assessmentForm.reset({ candidateRating: 'C', finalInterviewNotes: '' });
     interviewQuestionsForm.reset({
@@ -635,8 +639,6 @@ export default function ManageInterviewsClient() {
       });
   };
 
-  const shouldShowHiringForm = !existingEmployee && existingInterview?.finalInterviewStatus !== 'Rejected at Orientation' && (existingInterview?.orientationScheduled || existingInterview?.finalInterviewStatus === 'Passed') && existingInterview?.finalInterviewStatus !== 'Pending reference checks';
-
   const getOnboardingStatus = () => {
     if (!existingInterview?.onboardingFormsInitiated) return null;
     const completedForms = onboardingFormCompletionKeys.filter(key => {
@@ -666,7 +668,6 @@ export default function ManageInterviewsClient() {
             return val ? 'yes' : 'no';
         };
 
-        // Only pass required plain fields to avoid serialization errors with Firestore Timestamps
         const payload = {
             fullName: selectedCaregiver.fullName || 'Candidate',
             yearsExperience: Number(selectedCaregiver.yearsExperience) || 0,
@@ -688,6 +689,57 @@ export default function ManageInterviewsClient() {
         } else {
             setAiInsight(result.aiGeneratedInsight || null);
             toast({ title: "AI Summary Generated", description: "AI summary and recommendation ready." });
+        }
+    });
+  };
+
+  const handleGenerate360Summary = () => {
+    if (!selectedCaregiver) return;
+    
+    start360Transition(async () => {
+        const interviewData = existingInterview;
+        
+        // Situations
+        const situations = situationQuestionsList
+            .map(q => ({
+                question: q.label,
+                answer: (interviewData as any)?.[q.id] || interviewQuestionsForm.getValues(q.id as any) || ''
+            }))
+            .filter(s => s.answer.trim() !== '');
+
+        // Skills
+        const skills: string[] = [];
+        skillsCheckboxes.forEach(s => {
+            if (skillsForm.getValues(s.id as any)) skills.push(s.label);
+        });
+
+        // Transportation
+        const transport = transportationForm.getValues();
+        const transportEntries = [
+            { label: "Has Car", value: transport.hasCar ? 'Yes' : 'No' },
+            { label: "Valid License", value: transport.validLicense ? 'Yes' : 'No' },
+            { label: "Auto Insurance", value: transport.q_hasAutoInsurance || 'N/A' },
+            { label: "Violations (10yr)", value: transport.q_movingViolations || 'N/A' },
+            { label: "Misdemeanor Charges", value: transport.q_misdemeanorCharges || 'N/A' },
+            { label: "Travel Areas (IE)", value: transport.q_ieTravelAreas || 'N/A' },
+            { label: "Preferred NOT to work areas", value: transport.q_preferredNotWorkAreas || 'N/A' },
+        ];
+
+        const payload = {
+            fullName: selectedCaregiver.fullName,
+            candidateRating: assessmentForm.getValues('candidateRating'),
+            finalNotes: assessmentForm.getValues('finalInterviewNotes') || interviewData?.interviewNotes || '',
+            situations,
+            skills,
+            transportation: transportEntries
+        };
+
+        const result = await getAi360Summary(payload);
+        if (result.error) {
+            toast({ title: "AI Error", description: result.error, variant: "destructive" });
+        } else {
+            setAi360Summary(result.summary || null);
+            toast({ title: "Success", description: "AI 360 Summary generated." });
         }
     });
   };
@@ -865,7 +917,6 @@ export default function ManageInterviewsClient() {
     
     startSubmitTransition(async () => {
       try {
-        // RE-FETCH the latest profile data to ensure all onboarding info is captured (SSN, Emergency Contacts etc.)
         const freshProfileSnap = await getDoc(doc(db, 'caregiver_profiles', selectedCaregiver.id));
         const caregiver = { ...freshProfileSnap.data(), id: selectedCaregiver.id } as CaregiverProfile;
 
@@ -894,7 +945,6 @@ export default function ManageInterviewsClient() {
           lastUpdatedAt: Timestamp.now()
         });
 
-        // Use the FRESH caregiver data for the import payload
         const ttPayload: any = {
             fullName: caregiver.fullName,
             address: caregiver.address,
@@ -923,9 +973,7 @@ export default function ManageInterviewsClient() {
             emergencyContact2_zip: caregiver.emergencyContact2_zip,
         };
         
-        // CRITICAL: Sanitize the object for server action transfer to avoid Next.js serialization errors.
         const sanitizedTtPayload = JSON.parse(JSON.stringify(ttPayload));
-
         const importResult = await triggerTeletrackImport(sanitizedTtPayload, data.teletrackPin);
         
         if (importResult.error) {
@@ -954,6 +1002,8 @@ export default function ManageInterviewsClient() {
         if (!result.error) { toast({ title: 'Success', description: result.message }); handleCancel(); }
     });
   };
+
+  const shouldShowHiringForm = !existingEmployee && existingInterview?.finalInterviewStatus !== 'Rejected at Orientation' && (existingInterview?.orientationScheduled || existingInterview?.finalInterviewStatus === 'Passed') && existingInterview?.finalInterviewStatus !== 'Pending reference checks';
 
   return (
     <div className="space-y-6">
@@ -1215,15 +1265,38 @@ export default function ManageInterviewsClient() {
                                         <Button type="button" variant="outline" size="sm" onClick={() => setIsQuestionsOpen(true)}><ClipboardList className="mr-2 h-4 w-4" />Situations</Button>
                                         <Button type="button" variant="outline" size="sm" onClick={() => setIsSkillsOpen(true)}><CheckSquare className="mr-2 h-4 w-4" />Skills & Exp</Button>
                                         <Button type="button" variant="outline" size="sm" onClick={() => setIsTransportationOpen(true)}><Car className="mr-2 h-4 w-4" />Transportation</Button>
-                                        <FormField control={assessmentForm.control} name="finalInterviewNotes" render={({ field }) => ( <FormItem><FormLabel>Interview Notes</FormLabel><FormControl><Input {...field} /></FormControl></FormItem> )} />
+                                        <FormField control={assessmentForm.control} name="finalInterviewNotes" render={({ field }) => ( <FormItem><FormLabel>Assessment Interview Notes</FormLabel><FormControl><Textarea {...field} placeholder="Specific notes from the evaluation session..." rows={3} /></FormControl></FormItem> )} />
                                     </div>
                                 )}
                                 <div className="flex justify-between">
                                     {isProcessActive && <Button type="button" variant="destructive" onClick={() => setIsRejectDialogOpen(true)} size="sm">Reject</Button>}
-                                    <Button type="submit" disabled={isAssessmentSaving} size="sm"><Save className="mr-2 h-4 w-4" />Save</Button>
+                                    <div className="flex gap-2">
+                                        {existingInterview && (
+                                            <Button 
+                                                type="button" 
+                                                variant="outline" 
+                                                size="sm" 
+                                                onClick={handleGenerate360Summary}
+                                                disabled={is360Pending || isAssessmentSaving}
+                                            >
+                                                {is360Pending ? <Loader2 className="animate-spin mr-2 h-4 w-4" /> : <Sparkles className="mr-2 h-4 w-4" />}
+                                                AI 360 Summary
+                                            </Button>
+                                        )}
+                                        <Button type="submit" disabled={isAssessmentSaving} size="sm"><Save className="mr-2 h-4 w-4" />Save</Button>
+                                    </div>
                                 </div>
                             </form>
                         </Form>
+
+                        {ai360Summary && (
+                            <div className="mt-4 p-4 rounded-lg bg-accent/5 border border-accent/20 animate-in fade-in slide-in-from-top-2">
+                                <h4 className="text-sm font-bold text-accent flex items-center gap-2 mb-2">
+                                    <Sparkles className="h-4 w-4" /> AI 360 Insight & Recommendation
+                                </h4>
+                                <p className="text-xs leading-relaxed whitespace-pre-wrap">{ai360Summary}</p>
+                            </div>
+                        )}
                     </CardContent>
                 </Card>
 

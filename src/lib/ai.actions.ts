@@ -4,6 +4,7 @@ import { generateInterviewInsights, InterviewInsightsInput } from '@/ai/flows/in
 import { extractCareLogData as extractCareLogDataFlow } from '@/ai/flows/extract-carelog-flow';
 import type { ExtractCareLogInput, ExtractCareLogOutput, RecommendationPayload } from '@/lib/types';
 import { recommendCaregivers as recommendCaregiversFlow } from '@/ai/flows/recommend-caregivers-flow';
+import { generateAi360Summary, Ai360SummaryInput } from '@/ai/flows/ai-360-summary-flow';
 
 /**
  * Server Action to generate AI insights for a caregiver interview.
@@ -53,5 +54,19 @@ export async function getAiCaregiverRecommendations(payload: RecommendationPaylo
   } catch (e: any) {
     console.error("Error in getCaregiverRecommendations Server Action:", e);
     return { error: `An error occurred while generating recommendations: ${e.message}` };
+  }
+}
+
+/**
+ * Server Action to generate a comprehensive 360 summary.
+ */
+export async function getAi360Summary(payload: Ai360SummaryInput) {
+  try {
+    const sanitizedPayload = JSON.parse(JSON.stringify(payload));
+    const result = await generateAi360Summary(sanitizedPayload);
+    return result;
+  } catch (e: any) {
+    console.error("Error in getAi360Summary Server Action:", e);
+    return { error: `AI summary failed: ${e.message}` };
   }
 }
