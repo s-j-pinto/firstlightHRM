@@ -1,5 +1,4 @@
 
-
 'use client';
 
 import * as React from "react";
@@ -297,6 +296,7 @@ export default function TppCsaForm({ signupId, mode = 'owner' }: TppCsaFormProps
                 if (value && typeof (value as any).toDate === 'function') {
                     convertedData[typedKey] = format((value as any).toDate(), "MM/dd/yyyy");
                 } else if (value && typeof value === 'string') {
+                    // Try to parse strings (like from an older version of the form)
                     const parsedDate = new Date(value);
                     if (!isNaN(parsedDate.getTime())) {
                         convertedData[typedKey] = format(parsedDate, "MM/dd/yyyy");
@@ -457,7 +457,10 @@ export default function TppCsaForm({ signupId, mode = 'owner' }: TppCsaFormProps
             clientSignatureDate: form.getValues('clientSignatureDate') || format(new Date(), "MM/dd/yyyy"),
             clientRepresentativePrintedName: form.getValues('clientRepresentativePrintedName'),
             clientRepresentativeSignatureDate: form.getValues('clientRepresentativeSignatureDate'),
-            initials: form.getValues('clientInitials'),
+            clientInitials: form.getValues('clientInitials'),
+            agreementClientSignature: form.getValues('agreementClientSignature'),
+            agreementSignatureDate: form.getValues('agreementSignatureDate'),
+            agreementRelationship: form.getValues('agreementRelationship'),
             transportationWaiverClientSignature: form.getValues('transportationWaiverClientSignature'),
             transportationWaiverClientPrintedName: form.getValues('transportationWaiverClientPrintedName'),
             transportationWaiverWitnessSignature: form.getValues('transportationWaiverWitnessSignature'),
